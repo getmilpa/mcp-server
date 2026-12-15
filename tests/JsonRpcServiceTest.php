@@ -238,10 +238,11 @@ class JsonRpcServiceTest extends TestCase
 
         $response = $this->service->handle($request);
 
-        // The response should contain the tool result with error
+        // The response should contain the tool result with error and MCP isError flag (decisions/0650)
         $this->assertEquals('2.0', $response['jsonrpc']);
         $this->assertEquals(6, $response['id']);
         $this->assertArrayHasKey('content', $response['result']);
+        $this->assertTrue($response['result']['isError'] ?? false);
         $decoded = json_decode($response['result']['content'][0]['text'], true);
         $this->assertFalse($decoded['success']);
         $this->assertStringContainsString('not found', $decoded['error']);
