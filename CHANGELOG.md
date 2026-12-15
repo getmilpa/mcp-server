@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.1](https://github.com/getmilpa/mcp-server/compare/v0.7.0...v0.7.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **mcp:** set isError=true on failed tools/call results ([#33](https://github.com/getmilpa/mcp-server/issues/33)) ([6d35837](https://github.com/getmilpa/mcp-server/commit/6d35837a61820c2dda13dac7d74fbffcddfca53f))
+
 ## [0.7.0](https://github.com/getmilpa/mcp-server/compare/v0.6.0...v0.7.0) (2026-09-08)
 
 
