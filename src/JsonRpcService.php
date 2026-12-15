@@ -305,7 +305,7 @@ class JsonRpcService
 
         $result = $this->toolRegistry->call($name, is_array($args) ? $args : [], $ctx);
 
-        return [
+        $response = [
             'content' => [
                 [
                     'type' => 'text',
@@ -313,5 +313,11 @@ class JsonRpcService
                 ],
             ],
         ];
+
+        if (!$result->success) {
+            $response['isError'] = true;
+        }
+
+        return $response;
     }
 }
