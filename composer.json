@@ -51,12 +51,12 @@
         "id": "mcp",
         "title": "The same operations, exposed to an external MCP client",
         "unlocks": [
-          "bin/mcp-server.php"
+          "php bin/coa mcp"
         ],
         "provides": [
           "surface.mcp"
         ],
-        "briefing": "The operations of this app are also served over MCP.",
+        "briefing": "MCP server (milpa/mcp-server) exposes this app's operations over JSON-RPC 2.0 via `php bin/coa mcp` (stdio). Core class: Milpa\\McpServer\\JsonRpcService(ToolRegistry $registry, LoggerInterface $logger, ?TokenValidatorInterface $validator = null, ?MilpaEventDispatcherInterface $dispatcher = null). Tool failures set `isError: true`; implement Milpa\\McpServer\\Auth\\TokenValidatorInterface returning Milpa\\McpServer\\Auth\\Principal for per-caller auth; events: Milpa\\McpServer\\Events\\McpServerEvents (`mcp.request`, `mcp.responded`).",
         "contracts": {
           "surface.mcp": "Milpa\\McpServer\\JsonRpcService"
         }
