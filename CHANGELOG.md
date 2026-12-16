@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.2](https://github.com/getmilpa/mcp-server/compare/v0.7.1...v0.7.2) (2026-12-16)
+
+
+### Bug Fixes
+
+* **manifest:** upgrade capability briefing, contracts, and metadata ([#35](https://github.com/getmilpa/mcp-server/issues/35)) ([441628c](https://github.com/getmilpa/mcp-server/commit/441628ce03775d282fd3b34c9dbb9ece65412e10))
+
 ## [0.7.1](https://github.com/getmilpa/mcp-server/compare/v0.7.0...v0.7.1) (2026-12-15)
 
 
