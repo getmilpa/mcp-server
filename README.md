@@ -195,6 +195,60 @@ nothing in its own reference host ever calls them independently — every real c
 authenticates a request by immediately needing both the yes/no *and* the principal in the same
 breath. A second seam here would be indirection with no consumer, not abstraction.
 
+## Using MCP in a Milpa house (`bin/coa mcp` + `MILPA_TOKEN`)
+
+This package remains **transport-agnostic**: it does not spawn processes, read environment variables, or know about your app's kernel. What follows is **host wiring** for a full [Milpa house](https://github.com/getmilpa/framework) — [`milpa/framework`](https://github.com/getmilpa/framework) plus [`milpa/app-runtime`](https://github.com/getmilpa/app-runtime) — when you want an external MCP client to drive the same operations you reach from `bin/coa`, over stdio JSON-RPC, using a minted opaque token instead of pasting secrets into the client's config forever.
+
+[`php bin/coa mcp`](https://github.com/getmilpa/app-runtime) boots the same kernel as `bin/coa`, projects declared operations onto this package's `JsonRpcService`, and reads caller identity from the process environment. You still implement `TokenValidatorInterface` yourself in a custom host; on a stock Milpa app the verifier and store you wire for HTTP Bearer are what `MILPA_TOKEN` uses too.
+
+**Prerequisites in the house**
+
+- `milpa/mcp-server` enabled (`composer require milpa/mcp-server`, or `php bin/coa capabilities:enable milpa/mcp-server --sign`).
+- Identity enrolled: `milpa/auth` and `milpa/data`, with the token store and verifier connected in `config/boot.php` so `token:new` is available. See the [framework README](https://github.com/getmilpa/framework) for the identity wiring pattern.
+
+**1. Mint a scoped opaque token once (signed).**
+
+Terminal-only minting; on a house that enforces signatures, `token:new` itself requires `--sign`:
+
+```bash
+php bin/coa token:new --actor=mcp-client \
+  --scopes='["<domain>:read","<domain>:write"]' --sign
+```
+
+The secret is shown once (64 hex characters; not a JWT). Only its hash is stored. Replace `<domain>:…` with scopes your operations declare (for example `plugins:read`). Revoke with `token:list` / `token:revoke` when you are done.
+
+**2. Configure the MCP client to launch `coa mcp` with `MILPA_TOKEN`.**
+
+Use your client's MCP config file (many use `.mcp.json` at the project root). **Never commit the real token** — keep a placeholder in git, inject the value from your shell or secrets manager, or let the client substitute an environment variable:
+
+```json
+{
+  "mcpServers": {
+    "my-house": {
+      "command": "php",
+      "args": ["/absolute/path/to/your-house/bin/coa", "mcp"],
+      "env": {
+        "MILPA_TOKEN": "<paste-token-from-token:new>"
+      }
+    }
+  }
+}
+```
+
+Some setups prefer `"MILPA_TOKEN": "${MILPA_TOKEN}"` so the client passes through a variable you export in the parent environment instead of storing the secret in the file. Houses that still ship `bin/mcp-server.php` can keep older configs: that script delegates to `coa mcp`. STDOUT carries JSON-RPC (one object per line); messages for people go to STDERR.
+
+**3. How auth behaves on the wire.**
+
+| Caller | Reads (`tools/call` that do not last) | Mutations / lasting changes |
+|--------|----------------------------------------|-----------------------------|
+| No `MILPA_TOKEN` | May run under the stdio channel default | **Refused fail-closed** — `tools/call` returns `isError: true` with `meta.code` **`UNSIGNED_LASTING_CHANGE`** and `meta.sign` set to the exact signed `php bin/coa …` line that would authorize the change from the terminal |
+| Valid `MILPA_TOKEN` | Allowed when the minted scopes include what the operation requires | Allowed when scopes include the operation's requirements; still refused when the operation demands interactive consent (`meta.code` **`CONSENT_NEEDS_SIGNATURE`**) because MCP cannot sign on the house's behalf |
+| Token with wrong / empty scopes | Refused by the same scope policy as HTTP | Same — a presented token is judged by what it holds, not by the stdio wildcard |
+
+Without a presented token, MCP cannot substitute for your signing key: that is deliberate. With `MILPA_TOKEN` set to a verified minted token, reads and scoped mutations honor that token's scopes through the same policy gate as every other governed `tools/call`.
+
+For a bespoke host (no `coa mcp`), keep this package's role unchanged: terminate stdio or HTTP yourself, validate bearer tokens through `TokenValidatorInterface`, build `ToolContext`, then call `JsonRpcService::handle()` — see [the auth seam](#the-auth-seam) above.
+
 ## Recipes
 
 Three things the first real consumer of this package's stdio transport had to work out by
