@@ -79,6 +79,45 @@ $response = $rpc->handle([
 // — see "Recipes" below.
 ```
 
+## Reading an answer: three layers
+
+A `tools/call` can go wrong in three places, and each one is told in its own way. Read them from the outside in, and
+stop at the first one that speaks: an outer layer hides whatever is wrong in the next.
+
+| Layer | What arrives | What it means | Codes |
+|---|---|---|---|
+| **1. Protocol error** | `error`, and no `result` | The request was not understood, and no tool was called | `-32700` JSON that cannot be parsed (sent by the host, which is who decodes), `-32600` invalid request, `-32601` method not found, `-32602` invalid params: `name` missing or empty, or `arguments` that are not an object. `-32001` when an `mcp.request` listener vetoes the method |
+| **2. Tool failure** | `result.isError === true`; in the JSON of `content[0].text`, `success: false`, `error` and, when the engine is the one that refuses, `meta.code` | The call was refused, or the tool broke | `TOOL_NOT_FOUND`, `VALIDATION_ERROR`, `FORBIDDEN`, `RATE_LIMITED`, `INTERNAL_ERROR` for an exception nobody caught. A veto by a `tool.executing` listener has no code: it says `meta.blocked_by_rule: true` |
+| **3. Domain answer** | no `isError`; in the JSON of `content[0].text`, `success: true` and `data` | The tool answered | None. What it says is in `data` |
+
+**The third layer has to be read too.** `data: {"ok": false, "error": "not_found"}` is an answer: what was asked for
+does not exist. It is not a broken tool nor a lost connection, and asking again gets the same answer. Nor does
+`success: true` say that the change was made: a tool that asks for confirmation answers
+`data.requires_confirmation: true` and has not run yet.
+
+```php
+$response = json_decode($line, true);
+
+if (isset($response['error'])) {
+    throw new BadRequest($response['error']['message'], $response['error']['code']); // 1. mend the request
+}
+$said = json_decode($response['result']['content'][0]['text'], true);
+if ($response['result']['isError'] ?? false) {
+    throw new ToolFailed($said['error'], $said['meta']['code'] ?? null);             // 2. refused or broken
+}
+
+return $said['data'];                                                               // 3. read `ok` and `error` here
+```
+
+**A failure is not permission to try again.** When the tool may write (`mutating: true`), neither an error of the first
+two layers nor a timeout justifies repeating the call automatically: `INTERNAL_ERROR` can arrive after the change was
+made, and a timeout says nothing about what happened. Repeat it only when the operation is idempotent, or after reading
+that the change is not there. `tools/list` does not carry `mutating`, so take a tool you do not know for one that writes.
+
+`arguments` can be absent, `null` or `{}` when the tool needs none. A string, a number, a boolean or a list is
+`-32602`; they used to count as «no arguments», and the tool ran with them lost. An empty list cannot be told from an
+empty object once PHP has decoded both, so `[]` counts as `{}`.
+
 ## Events (0.3)
 
 `JsonRpcService` takes an optional second constructor argument: an

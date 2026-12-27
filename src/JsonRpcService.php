@@ -290,9 +290,22 @@ class JsonRpcService
     }
 
     /**
+     * Run one tool, and answer in the one layer the outcome belongs to.
+     *
+     * | Layer | What the client sees | What it means |
+     * |---|---|---|
+     * | 1. Protocol error | `error`, and no `result` | The request was not understood: `-32700` (the host, on JSON it cannot parse), `-32600`, `-32601`, `-32602` (no `name`, or `arguments` that are not an object) |
+     * | 2. Tool failure | `result.isError === true`, and inside it `success: false`, `error` and, when the engine refused, `meta.code` | The call was refused or it broke: `TOOL_NOT_FOUND`, `VALIDATION_ERROR`, `FORBIDDEN`, `RATE_LIMITED`, a veto, `INTERNAL_ERROR` |
+     * | 3. Domain answer | no `isError`, and inside it `success: true` and `data` | The tool answered. `data` still has to be read: `ok: false` with `not_found` is an answer |
+     *
+     * The outer layer speaks first: what is wrong in one hides what is wrong in the next. None of the first two, nor
+     * a timeout, proves that a tool which writes wrote nothing, so they are no reason to repeat it unread.
+     *
      * @param array<string, mixed> $params
      *
      * @return array<string, mixed>
+     *
+     * @throws \Exception with `-32602`, which {@see self::handle()} turns into the error of the first layer
      */
     private function callTool(array $params, ?ToolContext $ctx = null): array
     {
@@ -302,8 +315,12 @@ class JsonRpcService
         if (!is_string($name) || $name === '') {
             throw new \Exception('Invalid params: "name" is required', -32602);
         }
+        // An empty object and an empty list are the same once PHP decodes them, so `[]` is let through as «nothing».
+        if (!is_array($args) || ($args !== [] && array_is_list($args))) {
+            throw new \Exception('Invalid params: "arguments" must be an object', -32602);
+        }
 
-        $result = $this->toolRegistry->call($name, is_array($args) ? $args : [], $ctx);
+        $result = $this->toolRegistry->call($name, $args, $ctx);
 
         $response = [
             'content' => [
