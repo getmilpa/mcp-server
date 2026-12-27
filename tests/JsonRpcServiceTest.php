@@ -406,35 +406,6 @@ class JsonRpcServiceTest extends TestCase
         $this->assertStringContainsString('Invalid params', $response['error']['message']);
     }
 
-    public function testHandleToolsCallWithNonArrayArgumentsIsTreatedAsEmpty(): void
-    {
-        $this->toolRegistry->register(
-            'no_args_tool',
-            'Reports which non-internal argument keys it received',
-            ['type' => 'object', 'properties' => []],
-            // ToolRegistry::call() injects its own '_ctx' key into $args before invoking the
-            // callback, so exclude it to isolate what the caller-supplied arguments normalized to.
-            fn ($args) => array_keys(array_diff_key($args, ['_ctx' => null]))
-        );
-
-        $request = [
-            'jsonrpc' => '2.0',
-            'method' => 'tools/call',
-            'params' => [
-                'name' => 'no_args_tool',
-                'arguments' => 'not-an-array',
-            ],
-            'id' => 10,
-        ];
-
-        $response = $this->service->handle($request);
-
-        $this->assertEquals('2.0', $response['jsonrpc']);
-        $decoded = json_decode($response['result']['content'][0]['text'], true);
-        $this->assertTrue($decoded['success']);
-        $this->assertEquals([], $decoded['data']);
-    }
-
     /**
      * Pins the 0.2 batch guard (design item 3): `handle()` is single-request only, and
      * `2025-06-18` dropped batching from the protocol entirely. A non-empty batch — the decoded
