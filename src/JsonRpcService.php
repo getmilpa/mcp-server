@@ -23,6 +23,7 @@ use Milpa\McpServer\Events\McpRespondedEvent;
 use Milpa\McpServer\Events\McpServerEvents;
 use Milpa\ToolRuntime\Contracts\ToolContext;
 use Milpa\ToolRuntime\ToolRegistry;
+use Milpa\ToolRuntime\ToolResult;
 
 /**
  * JSON-RPC 2.0 dispatcher for the Model Context Protocol, running over a {@see ToolRegistry}.
@@ -213,6 +214,8 @@ class JsonRpcService
                     'result' => $result,
                     'id' => $id,
                 ];
+            } catch (UnknownToolException $e) {
+                $response = self::unknownTool($e->tool, $id);
             } catch (\Exception $e) {
                 $response = [
                     'jsonrpc' => '2.0',
@@ -235,6 +238,33 @@ class JsonRpcService
         }
 
         return $response;
+    }
+
+    /**
+     * The answer to a `tools/call` for a tool this server does not offer: the protocol error MCP gives it, `-32602`.
+     *
+     * A host that offers only part of its registry answers with THIS for a tool it keeps to itself, and before calling
+     * {@see self::handle()}. The answer depends on nothing but the name the client wrote and its `id`, so a hidden tool
+     * and one that does not exist read the same, byte for byte. That is also why the hint suggests no name.
+     *
+     * @param mixed $id the `id` of the request, as it came. A notification has none, and gets no answer at all
+     *
+     * @return array<string, mixed>
+     */
+    public static function unknownTool(string $name, mixed $id): array
+    {
+        return [
+            'jsonrpc' => '2.0',
+            'error' => [
+                'code' => -32602,
+                'message' => 'Unknown tool: ' . $name,
+                'data' => [
+                    'code' => ToolResult::TOOL_NOT_FOUND,
+                    'hint' => 'This server offers no tool by that name. Ask `tools/list` for the ones it offers.',
+                ],
+            ],
+            'id' => $id,
+        ];
     }
 
     /**
@@ -294,8 +324,8 @@ class JsonRpcService
      *
      * | Layer | What the client sees | What it means |
      * |---|---|---|
-     * | 1. Protocol error | `error`, and no `result` | The request was not understood: `-32700` (the host, on JSON it cannot parse), `-32600`, `-32601`, `-32602` (no `name`, or `arguments` that are not an object) |
-     * | 2. Tool failure | `result.isError === true`, and inside it `success: false`, `error` and, when the engine refused, `meta.code` | The call was refused or it broke: `TOOL_NOT_FOUND`, `VALIDATION_ERROR`, `FORBIDDEN`, `RATE_LIMITED`, a veto, `INTERNAL_ERROR` |
+     * | 1. Protocol error | `error`, and no `result` | The request was not understood: `-32700` (the host, on JSON it cannot parse), `-32600`, `-32601`, `-32602` (no `name`, `arguments` that are not an object, or a tool this server does not offer: {@see self::unknownTool()}) |
+     * | 2. Tool failure | `result.isError === true`, and inside it `success: false`, `error` and, when the engine refused, `meta.code` | The call was refused or it broke: `VALIDATION_ERROR`, `FORBIDDEN`, `RATE_LIMITED`, a veto, `INTERNAL_ERROR` |
      * | 3. Domain answer | no `isError`, and inside it `success: true` and `data` | The tool answered. `data` still has to be read: `ok: false` with `not_found` is an answer |
      *
      * The outer layer speaks first: what is wrong in one hides what is wrong in the next. None of the first two, nor
@@ -318,6 +348,11 @@ class JsonRpcService
         // An empty object and an empty list are the same once PHP decodes them, so `[]` is let through as «nothing».
         if (!is_array($args) || ($args !== [] && array_is_list($args))) {
             throw new \Exception('Invalid params: "arguments" must be an object', -32602);
+        }
+        // Asked of the registry and not read off the result: a tool may itself answer `TOOL_NOT_FOUND` about another one,
+        // and that is a failure of a tool this server does offer.
+        if (!$this->toolRegistry->has($name)) {
+            throw new UnknownToolException($name);
         }
 
         $result = $this->toolRegistry->call($name, $args, $ctx);

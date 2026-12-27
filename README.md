@@ -86,8 +86,8 @@ stop at the first one that speaks: an outer layer hides whatever is wrong in the
 
 | Layer | What arrives | What it means | Codes |
 |---|---|---|---|
-| **1. Protocol error** | `error`, and no `result` | The request was not understood, and no tool was called | `-32700` JSON that cannot be parsed (sent by the host, which is who decodes), `-32600` invalid request, `-32601` method not found, `-32602` invalid params: `name` missing or empty, or `arguments` that are not an object. `-32001` when an `mcp.request` listener vetoes the method |
-| **2. Tool failure** | `result.isError === true`; in the JSON of `content[0].text`, `success: false`, `error` and, when the engine is the one that refuses, `meta.code` | The call was refused, or the tool broke | `TOOL_NOT_FOUND`, `VALIDATION_ERROR`, `FORBIDDEN`, `RATE_LIMITED`, `INTERNAL_ERROR` for an exception nobody caught. A veto by a `tool.executing` listener has no code: it says `meta.blocked_by_rule: true` |
+| **1. Protocol error** | `error`, and no `result` | The request was not understood, and no tool was called | `-32700` JSON that cannot be parsed (sent by the host, which is who decodes), `-32600` invalid request, `-32601` method not found, `-32602` invalid params: `name` missing or empty, `arguments` that are not an object, or a tool this server does not offer (`error.data.code` is `TOOL_NOT_FOUND`). `-32001` when an `mcp.request` listener vetoes the method |
+| **2. Tool failure** | `result.isError === true`; in the JSON of `content[0].text`, `success: false`, `error` and, when the engine is the one that refuses, `meta.code` | The call was refused, or the tool broke | `VALIDATION_ERROR`, `FORBIDDEN`, `RATE_LIMITED`, `INTERNAL_ERROR` for an exception nobody caught. A veto by a `tool.executing` listener has no code: it says `meta.blocked_by_rule: true` |
 | **3. Domain answer** | no `isError`; in the JSON of `content[0].text`, `success: true` and `data` | The tool answered | None. What it says is in `data` |
 
 **The third layer has to be read too.** `data: {"ok": false, "error": "not_found"}` is an answer: what was asked for
@@ -113,6 +113,28 @@ return $said['data'];                                                           
 two layers nor a timeout justifies repeating the call automatically: `INTERNAL_ERROR` can arrive after the change was
 made, and a timeout says nothing about what happened. Repeat it only when the operation is idempotent, or after reading
 that the change is not there. `tools/list` does not carry `mutating`, so take a tool you do not know for one that writes.
+
+**A tool this server does not offer is a protocol error**, as MCP defines it. Up to 0.8.0 it arrived in the second layer,
+with `isError: true`:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "error": {
+    "code": -32602,
+    "message": "Unknown tool: find_itme",
+    "data": {
+      "code": "TOOL_NOT_FOUND",
+      "hint": "This server offers no tool by that name. Ask `tools/list` for the ones it offers."
+    }
+  },
+  "id": 7
+}
+```
+
+The answer never says more than that: it suggests no similar name. If your host offers only part of its registry, leave
+the rest out of `tools/list` and answer a call to any of it with `JsonRpcService::unknownTool($name, $id)`. The client
+then reads the same bytes for a tool you hide and for one that does not exist.
 
 `arguments` can be absent, `null` or `{}` when the tool needs none. A string, a number, a boolean or a list is
 `-32602`; they used to count as «no arguments», and the tool ran with them lost. An empty list cannot be told from an
