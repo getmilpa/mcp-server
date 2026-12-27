@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/getmilpa/mcp-server/compare/v0.7.3...v0.8.0) (2026-12-27)
+
+
+### Features
+
+* refuse arguments that are not an object and document the three error layers ([5ef5884](https://github.com/getmilpa/mcp-server/commit/5ef5884dcad6c5829f835d5a8773e63d844e7cb3))
+
 ## [0.7.3](https://github.com/getmilpa/mcp-server/compare/v0.7.2...v0.7.3) (2026-12-19)
 
 ### Bug Fixes
