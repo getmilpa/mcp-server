@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0](https://github.com/getmilpa/mcp-server/compare/v0.8.0...v0.9.0) (2026-12-27)
+
+
+### Features
+
+* **mcp:** answer an unknown tool with the protocol error of MCP ([ba21d89](https://github.com/getmilpa/mcp-server/commit/ba21d8942b3584c8e99062d9d0e3b180d37c1a90))
+
 ## [0.8.0](https://github.com/getmilpa/mcp-server/compare/v0.7.3...v0.8.0) (2026-12-27)
 
 
