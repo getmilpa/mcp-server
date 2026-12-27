@@ -126,6 +126,7 @@ final class ErrorLayerPrecedenceTest extends TestCase
         yield 'no name' => [$call + ['params' => ['arguments' => ['item' => 'A']]], -32602];
         yield 'an empty name' => [$call + ['params' => ['name' => '', 'arguments' => ['item' => 'A']]], -32602];
         yield 'a name that is not text' => [$call + ['params' => ['name' => 7]], -32602];
+        yield 'a tool this server does not offer' => [$call + ['params' => ['name' => 'lose', 'arguments' => ['item' => 'A']]], -32602];
     }
 
     /** @param array<string, mixed> $request */
@@ -181,7 +182,6 @@ final class ErrorLayerPrecedenceTest extends TestCase
     {
         $nobody = new ToolContext(principal: 'someone', channel: 'mcp', scopes: []);
 
-        self::assertSame(['tool', ToolResult::TOOL_NOT_FOUND], self::layer($this->call(['name' => 'lose', 'arguments' => []])));
         self::assertSame(['tool', ToolResult::VALIDATION_ERROR], self::layer($this->call(['name' => 'find', 'arguments' => []])));
         self::assertSame(['tool', ToolResult::VALIDATION_ERROR], self::layer($this->call(['name' => 'find', 'arguments' => ['item' => 7]])));
         self::assertSame(['tool', ToolResult::FORBIDDEN], self::layer($this->call(['name' => 'find', 'arguments' => ['item' => 'A']], $nobody)));
@@ -278,7 +278,7 @@ final class ErrorLayerPrecedenceTest extends TestCase
         self::assertSame([
             ['protocol', -32602, 'Invalid params: "name" is required'],
             ['protocol', -32602, 'Invalid params: "arguments" must be an object'],
-            ['tool', ToolResult::TOOL_NOT_FOUND, null],
+            ['protocol', -32602, 'Unknown tool: lose'],
             ['tool', ToolResult::VALIDATION_ERROR, null],
             ['tool', ToolResult::FORBIDDEN, null],
             ['domain', ['ok' => false, 'error' => 'not_found'], null],

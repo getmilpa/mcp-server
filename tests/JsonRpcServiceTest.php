@@ -238,14 +238,12 @@ class JsonRpcServiceTest extends TestCase
 
         $response = $this->service->handle($request);
 
-        // The response should contain the tool result with error and MCP isError flag (decisions/0650)
+        // MCP answers an unknown tool with a protocol error, not with a result (greenhouse decisions/0675).
         $this->assertEquals('2.0', $response['jsonrpc']);
         $this->assertEquals(6, $response['id']);
-        $this->assertArrayHasKey('content', $response['result']);
-        $this->assertTrue($response['result']['isError'] ?? false);
-        $decoded = json_decode($response['result']['content'][0]['text'], true);
-        $this->assertFalse($decoded['success']);
-        $this->assertStringContainsString('not found', $decoded['error']);
+        $this->assertArrayNotHasKey('result', $response);
+        $this->assertSame(-32602, $response['error']['code']);
+        $this->assertSame('Unknown tool: nonexistent_tool', $response['error']['message']);
     }
 
     /**
